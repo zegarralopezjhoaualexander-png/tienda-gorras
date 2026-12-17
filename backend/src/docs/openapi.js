@@ -15,6 +15,8 @@ const openapi = {
   tags: [
     { name: "Auth", description: "Registro, inicio de sesión y perfil" },
     { name: "Productos", description: "Consulta y administración de productos" },
+    { name: "Pedidos", description: "Creación y gestión de pedidos" },
+    { name: "Cupones", description: "Validación y administración de cupones" },
   ],
   components: {
     securitySchemes: {
@@ -168,6 +170,191 @@ const openapi = {
           producto: { $ref: "#/components/schemas/Producto" },
         },
         required: ["producto"],
+      },
+      EstadoPedido: {
+        type: "string",
+        enum: ["pendiente", "pagado", "enviado", "entregado", "cancelado"],
+        example: "pendiente",
+      },
+      DetallePedido: {
+        type: "object",
+        properties: {
+          id: { type: "integer", example: 1 },
+          cantidad: { type: "integer", example: 2 },
+          precio: { type: "string", example: "45.90" },
+          pedidoId: { type: "integer", example: 1 },
+          productoId: { type: "integer", example: 1 },
+          varianteId: { type: "integer", example: 1 },
+          producto: { $ref: "#/components/schemas/Producto" },
+          variante: { $ref: "#/components/schemas/Variante" },
+        },
+        required: ["id", "cantidad", "precio", "pedidoId", "productoId", "varianteId"],
+      },
+      Pedido: {
+        type: "object",
+        properties: {
+          id: { type: "integer", example: 1 },
+          fecha: { type: "string", format: "date-time" },
+          estado: { $ref: "#/components/schemas/EstadoPedido" },
+          nombreContacto: { type: "string", example: "Ana Pérez" },
+          telefono: { type: "string", example: "999888777" },
+          direccion: { type: "string", example: "Av. Principal 123" },
+          ciudad: { type: "string", example: "Lima" },
+          notas: { type: "string", nullable: true, example: "Entregar por la tarde" },
+          subtotal: { type: "string", example: "91.80" },
+          descuento: { type: "string", example: "9.18" },
+          total: { type: "string", example: "82.62" },
+          usuarioId: { type: "integer", example: 2 },
+          cuponId: { type: "integer", nullable: true, example: 1 },
+          usuario: { $ref: "#/components/schemas/Usuario" },
+          cupon: {
+            type: "object",
+            nullable: true,
+            allOf: [{ $ref: "#/components/schemas/Cupon" }],
+          },
+          detalles: {
+            type: "array",
+            items: { $ref: "#/components/schemas/DetallePedido" },
+          },
+        },
+        required: [
+          "id",
+          "fecha",
+          "estado",
+          "nombreContacto",
+          "telefono",
+          "direccion",
+          "ciudad",
+          "subtotal",
+          "descuento",
+          "total",
+          "usuarioId",
+          "detalles",
+        ],
+      },
+      EnvioInput: {
+        type: "object",
+        required: ["nombre", "telefono", "direccion", "ciudad"],
+        properties: {
+          nombre: { type: "string", minLength: 2, maxLength: 120, example: "Ana Pérez" },
+          telefono: { type: "string", minLength: 6, maxLength: 30, example: "999888777" },
+          direccion: { type: "string", minLength: 5, maxLength: 250, example: "Av. Principal 123" },
+          ciudad: { type: "string", minLength: 2, maxLength: 120, example: "Lima" },
+          notas: { type: "string", maxLength: 500, nullable: true, example: "Entregar por la tarde" },
+        },
+      },
+      ItemPedidoInput: {
+        type: "object",
+        required: ["varianteId", "cantidad"],
+        properties: {
+          varianteId: { type: "integer", minimum: 1, example: 1 },
+          cantidad: { type: "integer", minimum: 1, maximum: 20, example: 2 },
+        },
+      },
+      PedidoInput: {
+        type: "object",
+        required: ["items", "envio"],
+        properties: {
+          items: {
+            type: "array",
+            minItems: 1,
+            maxItems: 30,
+            items: { $ref: "#/components/schemas/ItemPedidoInput" },
+          },
+          cuponCodigo: { type: "string", maxLength: 50, example: "BIENVENIDO10" },
+          envio: { $ref: "#/components/schemas/EnvioInput" },
+        },
+      },
+      ActualizarEstadoPedidoInput: {
+        type: "object",
+        required: ["estado"],
+        properties: {
+          estado: { $ref: "#/components/schemas/EstadoPedido" },
+        },
+      },
+      PedidoResponse: {
+        type: "object",
+        properties: {
+          pedido: { $ref: "#/components/schemas/Pedido" },
+        },
+        required: ["pedido"],
+      },
+      PedidosListResponse: {
+        type: "object",
+        properties: {
+          data: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Pedido" },
+          },
+          meta: {
+            type: "object",
+            properties: {
+              page: { type: "integer", example: 1 },
+              limit: { type: "integer", example: 10 },
+              total: { type: "integer", example: 1 },
+            },
+            required: ["page", "limit", "total"],
+          },
+        },
+        required: ["data", "meta"],
+      },
+      Cupon: {
+        type: "object",
+        properties: {
+          id: { type: "integer", example: 1 },
+          codigo: { type: "string", example: "BIENVENIDO10" },
+          descuento: { type: "integer", example: 10 },
+          activo: { type: "boolean", example: true },
+        },
+        required: ["id", "codigo", "descuento", "activo"],
+      },
+      CuponInput: {
+        type: "object",
+        required: ["codigo", "descuento"],
+        properties: {
+          codigo: { type: "string", minLength: 3, maxLength: 50, example: "BIENVENIDO10" },
+          descuento: { type: "integer", minimum: 1, maximum: 90, example: 10 },
+          activo: { type: "boolean", example: true },
+        },
+      },
+      CuponUpdate: {
+        type: "object",
+        required: ["activo"],
+        properties: {
+          activo: { type: "boolean", example: false },
+        },
+      },
+      ValidarCuponInput: {
+        type: "object",
+        required: ["codigo"],
+        properties: {
+          codigo: { type: "string", maxLength: 50, example: "BIENVENIDO10" },
+        },
+      },
+      ValidarCuponResponse: {
+        type: "object",
+        properties: {
+          codigo: { type: "string", example: "BIENVENIDO10" },
+          descuento: { type: "integer", example: 10 },
+        },
+        required: ["codigo", "descuento"],
+      },
+      CuponResponse: {
+        type: "object",
+        properties: {
+          cupon: { $ref: "#/components/schemas/Cupon" },
+        },
+        required: ["cupon"],
+      },
+      CuponesListResponse: {
+        type: "object",
+        properties: {
+          data: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Cupon" },
+          },
+        },
+        required: ["data"],
       },
     },
   },
@@ -516,6 +703,425 @@ const openapi = {
           },
           404: {
             description: "Producto no encontrado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/pedidos": {
+      get: {
+        tags: ["Pedidos"],
+        summary: "Listar todos los pedidos con filtro por estado (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, default: 1 },
+            description: "Número de página",
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+            description: "Cantidad de pedidos por página (máximo 50)",
+          },
+          {
+            name: "estado",
+            in: "query",
+            required: false,
+            schema: { $ref: "#/components/schemas/EstadoPedido" },
+            description: "Filtrar por estado del pedido",
+          },
+        ],
+        responses: {
+          200: {
+            description: "Listado paginado de pedidos",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PedidosListResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Parámetros de consulta inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Pedidos"],
+        summary: "Crear un pedido para el usuario autenticado",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PedidoInput" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Pedido creado con sus detalles",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PedidoResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos inválidos, variante inexistente, producto inactivo, stock insuficiente o cupón inválido",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/pedidos/mis-pedidos": {
+      get: {
+        tags: ["Pedidos"],
+        summary: "Listar los pedidos del usuario autenticado",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, default: 1 },
+            description: "Número de página",
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+            description: "Cantidad de pedidos por página (máximo 50)",
+          },
+        ],
+        responses: {
+          200: {
+            description: "Listado paginado de pedidos del usuario",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PedidosListResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Parámetros de consulta inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/pedidos/{id}": {
+      get: {
+        tags: ["Pedidos"],
+        summary: "Obtener un pedido por ID (admin o dueño del pedido)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "ID del pedido",
+          },
+        ],
+        responses: {
+          200: {
+            description: "Pedido encontrado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PedidoResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID inválido",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Pedido no encontrado o no pertenece al usuario",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/pedidos/{id}/estado": {
+      patch: {
+        tags: ["Pedidos"],
+        summary: "Actualizar el estado de un pedido (solo admin)",
+        description:
+          "Al pasar a cancelado se devuelve el stock de las variantes. No se puede cancelar dos veces ni cambiar un pedido cancelado o entregado.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "ID del pedido",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ActualizarEstadoPedidoInput" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Estado actualizado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PedidoResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID o estado inválido, o transición no permitida",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Pedido no encontrado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/cupones/validar": {
+      post: {
+        tags: ["Cupones"],
+        summary: "Validar un cupón por código (público)",
+        description: "Endpoint público con rate limit. Devuelve 404 genérico si el cupón no existe o está inactivo.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ValidarCuponInput" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Cupón válido",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ValidarCuponResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos de entrada inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Cupón no válido o inactivo",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          429: {
+            description: "Demasiados intentos de validación",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/cupones": {
+      get: {
+        tags: ["Cupones"],
+        summary: "Listar cupones (solo admin)",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: "Listado de cupones",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CuponesListResponse" },
+              },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Cupones"],
+        summary: "Crear un cupón (solo admin)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CuponInput" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Cupón creado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CuponResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          409: {
+            description: "El código de cupón ya existe",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/cupones/{id}": {
+      patch: {
+        tags: ["Cupones"],
+        summary: "Activar o desactivar un cupón (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "ID del cupón",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CuponUpdate" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Cupón actualizado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CuponResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID o datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Cupón no encontrado",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/Error" } },
             },

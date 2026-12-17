@@ -33,9 +33,19 @@ async function probar(nombre, fn) {
   }
 }
 
+function aCentimos(valor) {
+  const [enteros = "0", decimales = ""] = String(valor).split(".");
+  return Number(enteros) * 100 + Number((decimales + "00").slice(0, 2));
+}
+
 let adminToken = "";
 let clienteToken = "";
 let productoId = null;
+let productoPedido = null;
+let variantePedido = null;
+let stockInicial = 0;
+let cantidadPedido = 1;
+let pedidoId = null;
 
 await probar("POST /api/auth/login admin devuelve 200 y token", async () => {
   const { status, body } = await pedir("/api/auth/login", {
@@ -202,6 +212,205 @@ await probar("DELETE /api/productos/:id con admin devuelve 200 o 204", async () 
   });
 
   return status === 200 || status === 204;
+});
+
+await probar("GET /api/productos obtiene una variante disponible para pedidos", async () => {
+  const { status, body } = await pedir("/api/productos?limit=50");
+
+  if (status !== 200 || !Array.isArray(body?.data)) {
+    return false;
+  }
+
+  for (const producto of body.data) {
+    const variante = (producto.variantes ?? []).find(
+      (item) => item.stock >= 1 && item.stock <= 20
+    );
+
+    if (variante) {
+      productoPedido = producto;
+      variantePedido = variante;
+      stockInicial = variante.stock;
+      cantidadPedido = stockInicial >= 2 ? 2 : 1;
+      return true;
+    }
+  }
+
+  return false;
+});
+
+await probar("POST /api/pedidos sin token devuelve 401", async () => {
+  if (!variantePedido) {
+    return false;
+  }
+
+  const { status } = await pedir("/api/pedidos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [{ varianteId: variantePedido.id, cantidad: cantidadPedido }],
+      envio: {
+        nombre: "Cliente Prueba",
+        telefono: "999888777",
+        direccion: "Av. Prueba 123",
+        ciudad: "Lima",
+      },
+    }),
+  });
+
+  return status === 401;
+});
+
+await probar("POST /api/pedidos con items válidos devuelve 201 y total de la base de datos", async () => {
+  if (!variantePedido || !clienteToken) {
+    return false;
+  }
+
+  const { status, body } = await pedir("/api/pedidos", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${clienteToken}`,
+    },
+    body: JSON.stringify({
+      items: [{ varianteId: variantePedido.id, cantidad: cantidadPedido }],
+      envio: {
+        nombre: "Cliente Prueba",
+        telefono: "999888777",
+        direccion: "Av. Prueba 123",
+        ciudad: "Lima",
+        notas: "Pedido de prueba automática",
+      },
+    }),
+  });
+
+  pedidoId = body?.pedido?.id ?? null;
+
+  const totalEsperado =
+    aCentimos(productoPedido.precio) * cantidadPedido;
+  const totalRecibido = aCentimos(body?.pedido?.total);
+  const detalle = body?.pedido?.detalles?.[0];
+
+  return (
+    status === 201 &&
+    pedidoId !== null &&
+    totalRecibido === totalEsperado &&
+    aCentimos(body?.pedido?.subtotal) === totalEsperado &&
+    aCentimos(body?.pedido?.descuento) === 0 &&
+    body?.pedido?.estado === "pendiente" &&
+    body?.pedido?.detalles?.length === 1 &&
+    detalle?.varianteId === variantePedido.id &&
+    aCentimos(detalle?.precio) === aCentimos(productoPedido.precio)
+  );
+});
+
+await probar("POST /api/pedidos con stock excesivo devuelve 400", async () => {
+  if (!variantePedido || !clienteToken) {
+    return false;
+  }
+
+  const cantidadExcesiva = stockInicial;
+  const { status, body } = await pedir("/api/pedidos", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${clienteToken}`,
+    },
+    body: JSON.stringify({
+      items: [{ varianteId: variantePedido.id, cantidad: cantidadExcesiva }],
+      envio: {
+        nombre: "Cliente Prueba",
+        telefono: "999888777",
+        direccion: "Av. Prueba 123",
+        ciudad: "Lima",
+      },
+    }),
+  });
+
+  return status === 400 && typeof body?.error === "string";
+});
+
+await probar("POST /api/cupones/validar con cupón inválido devuelve 404 genérico", async () => {
+  const { status, body } = await pedir("/api/cupones/validar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ codigo: `NOEXISTE-${Date.now()}` }),
+  });
+
+  return status === 404 && body?.error === "Cupón no válido";
+});
+
+await probar("Un cliente viendo el pedido de otro devuelve 404", async () => {
+  if (pedidoId === null) {
+    return false;
+  }
+
+  const email = `otro-cliente-${Date.now()}@test.com`;
+  const password = "test1234";
+
+  const registro = await pedir("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      nombre: "Otro Cliente Prueba",
+      email,
+      password,
+    }),
+  });
+
+  if (registro.status !== 201) {
+    return false;
+  }
+
+  const login = await pedir("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+
+  const otroToken = login.body?.token ?? "";
+  if (login.status !== 200 || !otroToken) {
+    return false;
+  }
+
+  const { status } = await pedir(`/api/pedidos/${pedidoId}`, {
+    headers: { Authorization: `Bearer ${otroToken}` },
+  });
+
+  return status === 404;
+});
+
+await probar("PATCH /api/pedidos/:id/estado como cliente devuelve 403", async () => {
+  if (pedidoId === null || !clienteToken) {
+    return false;
+  }
+
+  const { status } = await pedir(`/api/pedidos/${pedidoId}/estado`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${clienteToken}`,
+    },
+    body: JSON.stringify({ estado: "pagado" }),
+  });
+
+  return status === 403;
+});
+
+await probar("PATCH /api/pedidos/:id/estado admin cancela el pedido de prueba", async () => {
+  if (pedidoId === null || !adminToken) {
+    return false;
+  }
+
+  const { status, body } = await pedir(`/api/pedidos/${pedidoId}/estado`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({ estado: "cancelado" }),
+  });
+
+  return status === 200 && body?.pedido?.estado === "cancelado";
 });
 
 if (fallos > 0) {

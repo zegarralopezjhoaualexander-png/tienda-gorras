@@ -7,6 +7,8 @@ import swaggerUi from "swagger-ui-express";
 import openapi from "./docs/openapi.js";
 import authRoutes from "./routes/auth.routes.js";
 import productosRoutes from "./routes/productos.routes.js";
+import pedidosRoutes from "./routes/pedidos.routes.js";
+import cuponesRoutes from "./routes/cupones.routes.js";
 
 const esProduccion = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET;
@@ -57,6 +59,14 @@ const limiteAuth = rateLimit({
   message: { error: "Demasiados intentos de autenticación, intenta de nuevo más tarde" },
 });
 
+const limiteCupones = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Demasiados intentos de validación de cupón, intenta de nuevo más tarde" },
+});
+
 app.use(limiteGeneral);
 
 app.get("/api/health", (_req, res) => {
@@ -70,8 +80,11 @@ if (mostrarDocs) {
 
 app.use("/api/auth/login", limiteAuth);
 app.use("/api/auth/register", limiteAuth);
+app.use("/api/cupones/validar", limiteCupones);
 app.use("/api/auth", authRoutes);
 app.use("/api/productos", productosRoutes);
+app.use("/api/pedidos", pedidosRoutes);
+app.use("/api/cupones", cuponesRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Ruta no encontrada" });
