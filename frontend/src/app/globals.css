@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --principal: #14213d;
+  --acento: #f97316;
+  --fondo: #f6f7f9;
+  --texto: #1f2937;
+  --superficie: #ffffff;
+  --borde: #e5e7eb;
+  --sombra: 0 24px 60px -28px rgb(20 33 61 / 0.35);
+}
+
+@theme inline {
+  --color-principal: var(--principal);
+  --color-acento: var(--acento);
+  --color-fondo: var(--fondo);
+  --color-texto: var(--texto);
+  --color-superficie: var(--superficie);
+  --color-borde: var(--borde);
+  --font-sans: var(--font-manrope);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+::selection {
+  background: var(--acento);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 3px;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animar-aparicion {
+  animation: aparecer 0.6s ease-out both;
+}
