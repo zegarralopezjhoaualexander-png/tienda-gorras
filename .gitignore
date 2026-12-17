@@ -2,3 +2,8 @@ node_modules
 .env
 generated
 .next
+.agents
+.claude
+.cursor
+.devin
+.opencode
