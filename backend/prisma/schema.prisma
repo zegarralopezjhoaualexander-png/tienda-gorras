@@ -57,6 +57,7 @@ model Pedido {
   id             Int             @id @default(autoincrement())
   fecha          DateTime        @default(now())
   estado         String          @default("pendiente")
+  metodoPago     String          @default("yape")
   nombreContacto String
   telefono       String
   direccion      String

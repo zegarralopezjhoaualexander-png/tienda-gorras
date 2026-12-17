@@ -17,6 +17,8 @@ const openapi = {
     { name: "Productos", description: "Consulta y administración de productos" },
     { name: "Pedidos", description: "Creación y gestión de pedidos" },
     { name: "Cupones", description: "Validación y administración de cupones" },
+    { name: "Categorías", description: "Gestión de categorías de productos" },
+    { name: "Admin", description: "Resumen y herramientas del panel administrativo" },
   ],
   components: {
     securitySchemes: {
@@ -176,6 +178,11 @@ const openapi = {
         enum: ["pendiente", "pagado", "enviado", "entregado", "cancelado"],
         example: "pendiente",
       },
+      MetodoPago: {
+        type: "string",
+        enum: ["yape", "plin", "transferencia", "contra_entrega"],
+        example: "yape",
+      },
       DetallePedido: {
         type: "object",
         properties: {
@@ -196,6 +203,7 @@ const openapi = {
           id: { type: "integer", example: 1 },
           fecha: { type: "string", format: "date-time" },
           estado: { $ref: "#/components/schemas/EstadoPedido" },
+          metodoPago: { $ref: "#/components/schemas/MetodoPago" },
           nombreContacto: { type: "string", example: "Ana Pérez" },
           telefono: { type: "string", example: "999888777" },
           direccion: { type: "string", example: "Av. Principal 123" },
@@ -221,6 +229,7 @@ const openapi = {
           "id",
           "fecha",
           "estado",
+          "metodoPago",
           "nombreContacto",
           "telefono",
           "direccion",
@@ -263,6 +272,10 @@ const openapi = {
           },
           cuponCodigo: { type: "string", maxLength: 50, example: "BIENVENIDO10" },
           envio: { $ref: "#/components/schemas/EnvioInput" },
+          metodoPago: {
+            $ref: "#/components/schemas/MetodoPago",
+            description: "Método de pago elegido. Por defecto yape.",
+          },
         },
       },
       ActualizarEstadoPedidoInput: {
@@ -355,6 +368,99 @@ const openapi = {
           },
         },
         required: ["data"],
+      },
+      CategoriaInput: {
+        type: "object",
+        required: ["nombre"],
+        properties: {
+          nombre: { type: "string", minLength: 2, maxLength: 80, example: "Gorras" },
+        },
+      },
+      CategoriaResponse: {
+        type: "object",
+        properties: {
+          categoria: { $ref: "#/components/schemas/Categoria" },
+        },
+        required: ["categoria"],
+      },
+      CategoriasListResponse: {
+        type: "object",
+        properties: {
+          data: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Categoria" },
+          },
+        },
+        required: ["data"],
+      },
+      VarianteUpdate: {
+        type: "object",
+        properties: {
+          color: { type: "string", maxLength: 80, example: "Negro" },
+          talla: { type: "string", nullable: true, maxLength: 40, example: "M" },
+          stock: { type: "integer", minimum: 0, example: 12 },
+        },
+      },
+      VarianteResponse: {
+        type: "object",
+        properties: {
+          variante: { $ref: "#/components/schemas/Variante" },
+        },
+        required: ["variante"],
+      },
+      UploadFirmaResponse: {
+        type: "object",
+        properties: {
+          cloudName: { type: "string", example: "mi-cloud" },
+          apiKey: { type: "string", example: "123456789012345" },
+          timestamp: { type: "integer", example: 1760000000 },
+          signature: { type: "string", example: "firma-hmac-sha1" },
+          folder: { type: "string", example: "tienda-gorras/productos" },
+        },
+        required: ["cloudName", "apiKey", "timestamp", "signature", "folder"],
+      },
+      ResumenAdmin: {
+        type: "object",
+        properties: {
+          resumen: {
+            type: "object",
+            properties: {
+              pedidosPorEstado: {
+                type: "object",
+                properties: {
+                  pendiente: { type: "integer", example: 2 },
+                  pagado: { type: "integer", example: 1 },
+                  enviado: { type: "integer", example: 0 },
+                  entregado: { type: "integer", example: 3 },
+                  cancelado: { type: "integer", example: 1 },
+                },
+              },
+              totalPedidos: { type: "integer", example: 7 },
+              ventasTotales: { type: "string", example: "425.60" },
+              productosActivos: { type: "integer", example: 18 },
+              stockBajo: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "integer", example: 3 },
+                    color: { type: "string", example: "Negro" },
+                    talla: { type: "string", nullable: true, example: "M" },
+                    stock: { type: "integer", example: 2 },
+                    producto: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 1 },
+                        nombre: { type: "string", example: "Gorra Snapback" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        required: ["resumen"],
       },
     },
   },
@@ -502,6 +608,24 @@ const openapi = {
             required: false,
             schema: { type: "string", example: "gorra" },
             description: "Filtrar por nombre (contiene, sin distinguir mayúsculas)",
+          },
+          {
+            name: "incluirInactivos",
+            in: "query",
+            required: false,
+            schema: { type: "boolean", default: false },
+            description:
+              "Solo para administradores: incluir productos inactivos cuando es true",
+          },
+          {
+            name: "orden",
+            in: "query",
+            required: false,
+            schema: {
+              type: "string",
+              enum: ["precio_asc", "precio_desc", "recientes"],
+            },
+            description: "Orden del listado",
           },
         ],
         responses: {
@@ -1122,6 +1246,373 @@ const openapi = {
           },
           404: {
             description: "Cupón no encontrado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/categorias": {
+      get: {
+        tags: ["Categorías"],
+        summary: "Listar categorías",
+        description:
+          "Los clientes y visitantes ven solo categorías con productos activos. Un administrador autenticado ve todas.",
+        responses: {
+          200: {
+            description: "Listado de categorías",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CategoriasListResponse" },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Categorías"],
+        summary: "Crear una categoría (solo admin)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CategoriaInput" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Categoría creada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CategoriaResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          409: {
+            description: "La categoría ya existe",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/categorias/{id}": {
+      put: {
+        tags: ["Categorías"],
+        summary: "Actualizar una categoría (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CategoriaInput" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Categoría actualizada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CategoriaResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID o datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Categoría no encontrada",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          409: {
+            description: "La categoría ya existe",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/productos/{id}/variantes": {
+      post: {
+        tags: ["Productos"],
+        summary: "Crear una variante para un producto (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "ID del producto",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VarianteInput" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Variante creada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/VarianteResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Producto no encontrado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/variantes/{id}": {
+      patch: {
+        tags: ["Productos"],
+        summary: "Actualizar una variante (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VarianteUpdate" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Variante actualizada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/VarianteResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID o datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Variante no encontrada",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      delete: {
+        tags: ["Productos"],
+        summary: "Eliminar una variante sin pedidos asociados (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+          },
+        ],
+        responses: {
+          200: {
+            description: "Variante eliminada",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    message: { type: "string", example: "Variante eliminada" },
+                  },
+                },
+              },
+            },
+          },
+          400: {
+            description: "ID inválido",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Variante no encontrada",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          409: {
+            description: "La variante tiene pedidos asociados",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/uploads/firma": {
+      post: {
+        tags: ["Admin"],
+        summary: "Firmar una subida directa a Cloudinary (solo admin)",
+        description:
+          "Devuelve la firma necesaria para que el navegador suba la imagen directamente a Cloudinary. El API secret nunca se expone.",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: "Firma generada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/UploadFirmaResponse" },
+              },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          503: {
+            description: "Cloudinary no está configurado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/admin/resumen": {
+      get: {
+        tags: ["Admin"],
+        summary: "Resumen del panel administrativo (solo admin)",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: "Resumen de pedidos, ventas, productos y stock bajo",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ResumenAdmin" },
+              },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/Error" } },
             },

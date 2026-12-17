@@ -63,7 +63,7 @@ router.post(
   validar(crearPedidoSchema),
   async (req, res, next) => {
     try {
-      const { items, cuponCodigo, envio } = req.body;
+      const { items, cuponCodigo, envio, metodoPago } = req.body;
 
       const pedido = await prisma.$transaction(async (tx) => {
         const variantes = await tx.variante.findMany({
@@ -158,6 +158,7 @@ router.post(
           data: {
             usuarioId: req.usuario.id,
             estado: "pendiente",
+            metodoPago,
             nombreContacto: envio.nombre,
             telefono: envio.telefono,
             direccion: envio.direccion,

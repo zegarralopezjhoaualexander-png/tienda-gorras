@@ -1,22 +1,42 @@
 import { z } from "zod";
 
-const varianteSchema = z.object({
-  color: z
-    .string({ error: "El color es obligatorio" })
-    .trim()
-    .min(1, "El color es obligatorio"),
-  talla: z
-    .string({ error: "La talla es inválida" })
-    .trim()
-    .nullable()
-    .optional(),
-  stock: z
-    .coerce
-    .number({ error: "El stock debe ser numérico" })
-    .int("El stock debe ser un entero")
-    .min(0, "El stock no puede ser negativo")
-    .default(0),
+const colorSchema = z
+  .string({ error: "El color es obligatorio" })
+  .trim()
+  .min(1, "El color es obligatorio")
+  .max(80, "El color no puede superar los 80 caracteres");
+
+const tallaSchema = z
+  .string({ error: "La talla es inválida" })
+  .trim()
+  .max(40, "La talla no puede superar los 40 caracteres")
+  .nullable()
+  .optional();
+
+const stockSchema = z.coerce
+  .number({ error: "El stock debe ser numérico" })
+  .int("El stock debe ser un entero")
+  .min(0, "El stock no puede ser negativo");
+
+export const varianteSchema = z.object({
+  color: colorSchema,
+  talla: tallaSchema,
+  stock: stockSchema.default(0),
 });
+
+export const varianteUpdateSchema = z
+  .object({
+    color: colorSchema.optional(),
+    talla: tallaSchema,
+    stock: stockSchema.optional(),
+  })
+  .refine(
+    (data) =>
+      data.color !== undefined ||
+      data.talla !== undefined ||
+      data.stock !== undefined,
+    { message: "Debes enviar al menos un campo de la variante" }
+  );
 
 export const productoSchema = z.object({
   nombre: z
@@ -84,5 +104,24 @@ export const productosQuerySchema = z.object({
     (valor) =>
       valor === undefined || valor === "" ? undefined : valor,
     z.string({ error: "nombre debe ser texto" }).trim().max(200).optional()
+  ),
+  incluirInactivos: z.preprocess(
+    (valor) => {
+      if (valor === undefined || valor === "") return undefined;
+      if (valor === "true") return true;
+      if (valor === "false") return false;
+      return valor;
+    },
+    z
+      .boolean({ error: "incluirInactivos debe ser true o false" })
+      .optional()
+  ),
+  orden: z.preprocess(
+    (valor) => (valor === undefined || valor === "" ? undefined : valor),
+    z
+      .enum(["precio_asc", "precio_desc", "recientes"], {
+        error: "orden debe ser precio_asc, precio_desc o recientes",
+      })
+      .optional()
   ),
 });

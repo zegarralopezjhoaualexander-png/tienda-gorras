@@ -14,6 +14,13 @@ const enteroPositivo = (campo) =>
     .int(`${campo} debe ser un entero positivo`)
     .positive(`${campo} debe ser un entero positivo`);
 
+export const METODOS_PAGO = [
+  "yape",
+  "plin",
+  "transferencia",
+  "contra_entrega",
+];
+
 const itemsSchema = z
   .array(
     z.object({
@@ -76,6 +83,13 @@ export const crearPedidoSchema = z.object({
       .optional()
   ),
   envio: envioSchema,
+  metodoPago: z
+    .enum(METODOS_PAGO, {
+      error:
+        "El método de pago debe ser yape, plin, transferencia o contra_entrega",
+    })
+    .optional()
+    .default("yape"),
 });
 
 export const actualizarEstadoPedidoSchema = z.object({

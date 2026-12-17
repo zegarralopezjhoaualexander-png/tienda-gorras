@@ -260,6 +260,32 @@ await probar("POST /api/pedidos sin token devuelve 401", async () => {
   return status === 401;
 });
 
+await probar("POST /api/pedidos con metodoPago inválido devuelve 400", async () => {
+  if (!variantePedido || !clienteToken) {
+    return false;
+  }
+
+  const { status } = await pedir("/api/pedidos", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${clienteToken}`,
+    },
+    body: JSON.stringify({
+      items: [{ varianteId: variantePedido.id, cantidad: 1 }],
+      metodoPago: "efectivo",
+      envio: {
+        nombre: "Cliente Prueba",
+        telefono: "999888777",
+        direccion: "Av. Prueba 123",
+        ciudad: "Lima",
+      },
+    }),
+  });
+
+  return status === 400;
+});
+
 await probar("POST /api/pedidos con items válidos devuelve 201 y total de la base de datos", async () => {
   if (!variantePedido || !clienteToken) {
     return false;
@@ -273,6 +299,7 @@ await probar("POST /api/pedidos con items válidos devuelve 201 y total de la ba
     },
     body: JSON.stringify({
       items: [{ varianteId: variantePedido.id, cantidad: cantidadPedido }],
+      metodoPago: "yape",
       envio: {
         nombre: "Cliente Prueba",
         telefono: "999888777",
@@ -297,6 +324,7 @@ await probar("POST /api/pedidos con items válidos devuelve 201 y total de la ba
     aCentimos(body?.pedido?.subtotal) === totalEsperado &&
     aCentimos(body?.pedido?.descuento) === 0 &&
     body?.pedido?.estado === "pendiente" &&
+    body?.pedido?.metodoPago === "yape" &&
     body?.pedido?.detalles?.length === 1 &&
     detalle?.varianteId === variantePedido.id &&
     aCentimos(detalle?.precio) === aCentimos(productoPedido.precio)

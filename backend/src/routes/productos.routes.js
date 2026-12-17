@@ -1,26 +1,43 @@
 import { Router } from "express";
 import prisma from "../lib/prisma.js";
-import auth from "../middlewares/auth.js";
+import auth, { authOpcional } from "../middlewares/auth.js";
 import { permitir } from "../middlewares/permitir.js";
 import { validar } from "../validators/validar.js";
 import {
   productoSchema,
   productoUpdateSchema,
   productosQuerySchema,
+  varianteSchema,
 } from "../validators/producto.schemas.js";
 
 const router = Router();
+
+const ordenesProductos = {
+  precio_asc: { precio: "asc" },
+  precio_desc: { precio: "desc" },
+  recientes: { id: "desc" },
+};
 
 function parseId(value) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-router.get("/", validar(productosQuerySchema, "query"), async (req, res, next) => {
+router.get(
+  "/",
+  authOpcional,
+  validar(productosQuerySchema, "query"),
+  async (req, res, next) => {
   try {
-    const { page, limit, categoriaId, nombre } = req.validatedQuery;
+    const { page, limit, categoriaId, nombre, incluirInactivos, orden } =
+      req.validatedQuery;
     const limitFinal = Math.min(limit, 50);
-    const where = { activo: true };
+    const esAdmin = req.usuario?.rol === "admin";
+    const where = {};
+
+    if (!(esAdmin && incluirInactivos === true)) {
+      where.activo = true;
+    }
 
     if (categoriaId !== undefined) {
       where.categoriaId = categoriaId;
@@ -37,7 +54,9 @@ router.get("/", validar(productosQuerySchema, "query"), async (req, res, next) =
       prisma.producto.findMany({
         where,
         include: { categoria: true, variantes: true },
-        orderBy: { id: "asc" },
+        orderBy: orden
+          ? ordenesProductos[orden]
+          : [{ id: "asc" }],
         skip: (page - 1) * limitFinal,
         take: limitFinal,
       }),
@@ -51,17 +70,19 @@ router.get("/", validar(productosQuerySchema, "query"), async (req, res, next) =
   } catch (error) {
     return next(error);
   }
-});
+  }
+);
 
-router.get("/:id", async (req, res, next) => {
+router.get("/:id", authOpcional, async (req, res, next) => {
   try {
     const id = parseId(req.params.id);
     if (!id) {
       return res.status(400).json({ error: "ID inválido" });
     }
 
+    const esAdmin = req.usuario?.rol === "admin";
     const producto = await prisma.producto.findFirst({
-      where: { id, activo: true },
+      where: esAdmin ? { id } : { id, activo: true },
       include: { categoria: true, variantes: true },
     });
 
@@ -112,6 +133,42 @@ router.post(
     } catch (error) {
       if (error?.code === "P2003") {
         return res.status(400).json({ error: "La categoría no existe" });
+      }
+      return next(error);
+    }
+  }
+);
+
+router.post(
+  "/:id/variantes",
+  auth,
+  permitir("admin"),
+  validar(varianteSchema),
+  async (req, res, next) => {
+    try {
+      const id = parseId(req.params.id);
+      if (!id) {
+        return res.status(400).json({ error: "ID inválido" });
+      }
+
+      const producto = await prisma.producto.findUnique({ where: { id } });
+      if (!producto) {
+        return res.status(404).json({ error: "Producto no encontrado" });
+      }
+
+      const variante = await prisma.variante.create({
+        data: {
+          productoId: id,
+          color: req.body.color,
+          talla: req.body.talla ?? null,
+          stock: req.body.stock,
+        },
+      });
+
+      return res.status(201).json({ variante });
+    } catch (error) {
+      if (error?.code === "P2003") {
+        return res.status(404).json({ error: "Producto no encontrado" });
       }
       return next(error);
     }
