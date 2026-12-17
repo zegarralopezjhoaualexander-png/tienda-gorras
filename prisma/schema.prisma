@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Categoria {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  productos Producto[]
+}
+
+model Producto {
+  id          Int             @id @default(autoincrement())
+  nombre      String
+  descripcion String?
+  precio      Decimal         @db.Decimal(10, 2)
+  imagen      String?
+  activo      Boolean         @default(true)
+  categoriaId Int?
+  categoria   Categoria?      @relation(fields: [categoriaId], references: [id])
+  variantes   Variante[]
+  detalles    DetallePedido[]
+}
+
+model Variante {
+  id         Int      @id @default(autoincrement())
+  color      String
+  talla      String?
+  stock      Int      @default(0)
+  productoId Int
+  producto   Producto @relation(fields: [productoId], references: [id])
+}
+
+model Usuario {
+  id       Int      @id @default(autoincrement())
+  nombre   String
+  email    String   @unique
+  password String
+  rol      String   @default("cliente")
+  pedidos  Pedido[]
+}
+
+model Cupon {
+  id        Int      @id @default(autoincrement())
+  codigo    String   @unique
+  descuento Int
+  activo    Boolean  @default(true)
+  pedidos   Pedido[]
+}
+
+model Pedido {
+  id        Int             @id @default(autoincrement())
+  fecha     DateTime        @default(now())
+  estado    String          @default("pendiente")
+  total     Decimal         @db.Decimal(10, 2)
+  usuarioId Int
+  usuario   Usuario         @relation(fields: [usuarioId], references: [id])
+  cuponId   Int?
+  cupon     Cupon?          @relation(fields: [cuponId], references: [id])
+  detalles  DetallePedido[]
+}
+
+model DetallePedido {
+  id         Int      @id @default(autoincrement())
+  cantidad   Int
+  precio     Decimal  @db.Decimal(10, 2)
+  pedidoId   Int
+  pedido     Pedido   @relation(fields: [pedidoId], references: [id])
+  productoId Int
+  producto   Producto @relation(fields: [productoId], references: [id])
+}
