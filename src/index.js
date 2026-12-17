@@ -1,65 +1,97 @@
+import "dotenv/config";
 import express from "express";
+import helmet from "helmet";
 import cors from "cors";
-import prisma from "./lib/prisma.js";
+import { rateLimit } from "express-rate-limit";
+import swaggerUi from "swagger-ui-express";
+import openapi from "./docs/openapi.js";
+import authRoutes from "./routes/auth.routes.js";
+import productosRoutes from "./routes/productos.routes.js";
+
+const esProduccion = process.env.NODE_ENV === "production";
+const jwtSecret = process.env.JWT_SECRET;
+
+if (esProduccion && (!jwtSecret || jwtSecret.length < 32)) {
+  console.error(
+    "Error de configuración: JWT_SECRET debe estar definido y tener al menos 32 caracteres en producción."
+  );
+  process.exit(1);
+}
 
 const app = express();
 
-app.use(cors());
+app.use(helmet());
+
+const origenesPorDefecto = "http://localhost:3000,http://localhost:3001";
+const origenesPermitidos = (process.env.CORS_ORIGIN?.trim() || origenesPorDefecto)
+  .split(",")
+  .map((origen) => origen.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || origenesPermitidos.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  })
+);
+
 app.use(express.json());
 
-app.get("/api/productos", async (req, res, next) => {
-  try {
-    const pageRaw = Number.parseInt(req.query.page, 10);
-    const limitRaw = Number.parseInt(req.query.limit, 10);
-    const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
-    const limit =
-      Number.isInteger(limitRaw) && limitRaw > 0
-        ? Math.min(limitRaw, 50)
-        : 12;
+const limiteGeneral = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Demasiadas peticiones, intenta de nuevo más tarde" },
+});
 
-    const where = { activo: true };
+const limiteAuth = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Demasiados intentos de autenticación, intenta de nuevo más tarde" },
+});
 
-    if (
-      req.query.categoriaId !== undefined &&
-      req.query.categoriaId !== ""
-    ) {
-      const categoriaId = Number(req.query.categoriaId);
-      if (!Number.isInteger(categoriaId)) {
-        return res.status(400).json({ error: "categoriaId inválido" });
-      }
-      where.categoriaId = categoriaId;
-    }
+app.use(limiteGeneral);
 
-    if (typeof req.query.nombre === "string" && req.query.nombre.trim() !== "") {
-      where.nombre = {
-        contains: req.query.nombre.trim(),
-        mode: "insensitive",
-      };
-    }
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
 
-    const [data, total] = await Promise.all([
-      prisma.producto.findMany({
-        where,
-        include: { categoria: true, variantes: true },
-        orderBy: { id: "asc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.producto.count({ where }),
-    ]);
+const mostrarDocs = !esProduccion || process.env.ENABLE_DOCS === "true";
+if (mostrarDocs) {
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapi));
+}
 
-    res.json({
-      data,
-      meta: { page, limit, total },
-    });
-  } catch (error) {
-    next(error);
-  }
+app.use("/api/auth/login", limiteAuth);
+app.use("/api/auth/register", limiteAuth);
+app.use("/api/auth", authRoutes);
+app.use("/api/productos", productosRoutes);
+
+app.use((_req, res) => {
+  res.status(404).json({ error: "Ruta no encontrada" });
 });
 
 app.use((error, _req, res, _next) => {
+  if (res.headersSent) {
+    return;
+  }
+
   console.error(error);
-  res.status(500).json({ error: "Error interno del servidor" });
+
+  if (esProduccion) {
+    return res.status(500).json({ error: "Error interno" });
+  }
+
+  return res.status(500).json({
+    error: "Error interno",
+    message: error.message,
+  });
 });
 
 const PORT = process.env.PORT || 3000;
