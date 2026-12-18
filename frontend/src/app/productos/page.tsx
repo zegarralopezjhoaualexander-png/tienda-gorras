@@ -6,14 +6,16 @@ import {
   type Categoria,
   type ProductosResponse,
 } from "@/lib/api";
+import { crearMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Productos",
-  description:
+export const metadata: Metadata = crearMetadata({
+  titulo: "Productos",
+  descripcion:
     "Explora el catálogo completo de gorras y accesorios. Filtra por categoría o busca por nombre.",
-};
+  ruta: "/productos",
+});
 
 type SearchParams = Promise<
   Record<string, string | string[] | undefined>

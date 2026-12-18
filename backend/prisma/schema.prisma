@@ -84,3 +84,21 @@ model DetallePedido {
   varianteId Int
   variante   Variante @relation(fields: [varianteId], references: [id])
 }
+
+model Reclamo {
+  id               Int       @id @default(autoincrement())
+  fecha            DateTime  @default(now())
+  tipo             String
+  nombre           String
+  documento        String
+  telefono         String
+  email            String
+  direccion        String
+  bienContratado   String
+  monto            Decimal?  @db.Decimal(10, 2)
+  detalle          String
+  pedidoDeseado    String
+  estado           String    @default("pendiente")
+  respuesta        String?
+  fechaRespuesta   DateTime?
+}

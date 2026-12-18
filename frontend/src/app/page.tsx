@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import ProductCard from "@/components/ProductCard";
 import { marca } from "@/config/marca";
 import { listarProductos, type Producto } from "@/lib/api";
+import { crearMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Inicio",
-  description:
+export const metadata: Metadata = crearMetadata({
+  titulo: "Inicio",
+  descripcion:
     "Explora gorras y accesorios con diseño moderno. Envíos seguros, pagos protegidos y cambios sin complicaciones.",
-};
+  ruta: "/",
+  imagenes: [{ url: "/logo.png", alt: `Logo de ${marca.nombre}` }],
+});
 
 function IconoEnvio() {
   return (
@@ -93,7 +97,7 @@ export default async function HomePage() {
   let errorCarga = false;
 
   try {
-    const respuesta = await listarProductos({ page: 1, limit: 8 });
+    const respuesta = await listarProductos({ page: 1, limit: 12 });
     productos = respuesta.data;
   } catch {
     errorCarga = true;
@@ -168,34 +172,43 @@ export default async function HomePage() {
           </div>
 
           <div className="animar-aparicion relative mx-auto w-full max-w-md">
-            <div className="absolute inset-6 -rotate-6 rounded-[2.5rem] bg-acento/20" />
-            <div className="relative overflow-hidden rounded-[2.5rem] border border-white/40 bg-[linear-gradient(145deg,var(--principal)_0%,#243b6b_55%,var(--acento)_130%)] p-8 text-white shadow-[var(--sombra)]">
+            <div
+              aria-hidden="true"
+              className="absolute -inset-8 rounded-full bg-[conic-gradient(from_180deg_at_50%_50%,rgba(249,115,22,0.18),rgba(20,33,61,0.05),rgba(249,115,22,0.18))] blur-2xl"
+            />
+            <div className="relative flex min-h-[440px] items-center justify-center overflow-hidden rounded-[3rem] border border-white/70 bg-[linear-gradient(145deg,#14213d_0%,#1b2f57_55%,#f97316_150%)] px-8 py-10 shadow-[0_32px_80px_-36px_rgba(20,33,61,0.65)]">
               <div
                 aria-hidden="true"
-                className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px]"
+                className="absolute inset-0 opacity-25 [background-image:radial-gradient(circle_at_1px_1px,white_1.2px,transparent_0)] [background-size:22px_22px]"
               />
-              <div className="relative space-y-10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-[0.28em] text-white/70">
-                    {marca.nombre}
-                  </span>
-                  <span className="rounded-full border border-white/30 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
-                    Edición 2026
-                  </span>
+              <div
+                aria-hidden="true"
+                className="absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/10"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full border border-acento/30"
+              />
+              <div className="relative flex flex-col items-center text-center">
+                <div className="relative h-44 w-44 rounded-full border-[5px] border-white/90 bg-white p-1 shadow-[0_20px_55px_rgba(249,115,22,0.28)]">
+                  <div className="relative h-full w-full overflow-hidden rounded-full">
+                    <Image
+                      src="/logo.png"
+                      alt={`Logo de ${marca.nombre}`}
+                      fill
+                      sizes="176px"
+                      priority
+                      className="object-cover"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-3">
-                  <p className="text-6xl font-black leading-none tracking-tighter">
-                    TM
-                  </p>
-                  <p className="max-w-xs text-sm leading-6 text-white/75">
-                    Diseño limpio, actitud propia. Encuentra el modelo que
-                    mejor representa tu estilo.
-                  </p>
-                </div>
-                <div className="flex items-center justify-between border-t border-white/20 pt-5 text-xs font-semibold uppercase tracking-[0.16em] text-white/70">
-                  <span>Hecho para ti</span>
-                  <span>{marca.moneda} 45.90</span>
-                </div>
+                <p className="mt-7 text-xs font-bold uppercase tracking-[0.32em] text-acento">
+                  Urban Moda Sport
+                </p>
+                <p className="mt-2 max-w-xs text-2xl font-black leading-tight text-white">
+                  Encuentra la gorra que habla por ti
+                </p>
+                <span className="mt-5 h-1 w-16 rounded-full bg-acento" />
               </div>
             </div>
           </div>

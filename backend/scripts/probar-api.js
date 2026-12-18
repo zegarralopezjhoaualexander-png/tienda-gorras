@@ -46,6 +46,7 @@ let variantePedido = null;
 let stockInicial = 0;
 let cantidadPedido = 1;
 let pedidoId = null;
+let reclamoId = null;
 
 await probar("POST /api/auth/login admin devuelve 200 y token", async () => {
   const { status, body } = await pedir("/api/auth/login", {
@@ -439,6 +440,97 @@ await probar("PATCH /api/pedidos/:id/estado admin cancela el pedido de prueba", 
   });
 
   return status === 200 && body?.pedido?.estado === "cancelado";
+});
+
+await probar("POST /api/reclamos con datos inválidos devuelve 400", async () => {
+  const { status, body } = await pedir("/api/reclamos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tipo: "otro",
+      nombre: "A",
+      email: "correo-invalido",
+    }),
+  });
+
+  return status === 400 && body?.error === "Datos de entrada inválidos";
+});
+
+await probar("POST /api/reclamos válido devuelve 201 con número de hoja LR-000000", async () => {
+  const { status, body } = await pedir("/api/reclamos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tipo: "reclamo",
+      nombre: "  Cliente Prueba  ",
+      documento: "12345678",
+      telefono: "999 888 777",
+      email: "cliente.reclamo@test.com",
+      direccion: "Av. Prueba 123, Lima",
+      bienContratado: "Gorra de prueba",
+      monto: 45.9,
+      detalle: "El producto llegó con una observación en la costura.",
+      pedidoDeseado: "Solicito el cambio por una unidad nueva.",
+    }),
+  });
+
+  reclamoId = body?.reclamo?.id ?? null;
+  const numeroEsperado =
+    reclamoId !== null ? `LR-${String(reclamoId).padStart(6, "0")}` : "";
+
+  return (
+    status === 201 &&
+    reclamoId !== null &&
+    body?.numeroHoja === numeroEsperado &&
+    body?.reclamo?.numeroHoja === numeroEsperado &&
+    body?.reclamo?.estado === "pendiente" &&
+    body?.reclamo?.tipo === "reclamo" &&
+    body?.reclamo?.nombre === "Cliente Prueba" &&
+    Number(body?.reclamo?.monto) === 45.9
+  );
+});
+
+await probar("GET /api/reclamos sin token devuelve 401", async () => {
+  const { status } = await pedir("/api/reclamos");
+  return status === 401;
+});
+
+await probar("GET /api/reclamos con admin devuelve 200 con data y meta", async () => {
+  const { status, body } = await pedir("/api/reclamos?page=1&limit=10", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+
+  return (
+    status === 200 &&
+    Array.isArray(body?.data) &&
+    typeof body?.meta?.total === "number" &&
+    body.meta.page === 1
+  );
+});
+
+await probar("PATCH /api/reclamos/:id con admin registra respuesta y marca atendido", async () => {
+  if (reclamoId === null) {
+    return false;
+  }
+
+  const { status, body } = await pedir(`/api/reclamos/${reclamoId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({
+      respuesta: "Hemos coordinado el cambio de la unidad por WhatsApp.",
+    }),
+  });
+
+  return (
+    status === 200 &&
+    body?.reclamo?.estado === "atendido" &&
+    body?.reclamo?.respuesta ===
+      "Hemos coordinado el cambio de la unidad por WhatsApp." &&
+    typeof body?.reclamo?.fechaRespuesta === "string"
+  );
 });
 
 if (fallos > 0) {

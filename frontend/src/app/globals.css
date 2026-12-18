@@ -2,9 +2,9 @@
 
 :root {
   --principal: #14213d;
-  --acento: #f97316;
+  --acento: #c2410c;
   --fondo: #f6f7f9;
-  --texto: #1f2937;
+  --texto: #111827;
   --superficie: #ffffff;
   --borde: #e5e7eb;
   --sombra: 0 24px 60px -28px rgb(20 33 61 / 0.35);
@@ -37,6 +37,31 @@ body {
 :focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 3px;
+}
+
+.text-texto\/40,
+.placeholder\:text-texto\/40::placeholder {
+  color: color-mix(in oklab, var(--texto) 62%, transparent);
+}
+
+.text-texto\/50,
+.text-texto\/55,
+.placeholder\:text-texto\/50::placeholder {
+  color: color-mix(in oklab, var(--texto) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @keyframes aparecer {

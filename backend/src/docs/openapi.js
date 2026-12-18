@@ -19,6 +19,7 @@ const openapi = {
     { name: "Cupones", description: "Validación y administración de cupones" },
     { name: "Categorías", description: "Gestión de categorías de productos" },
     { name: "Admin", description: "Resumen y herramientas del panel administrativo" },
+    { name: "Reclamos", description: "Libro de reclamaciones: registro público y gestión administrativa" },
   ],
   components: {
     securitySchemes: {
@@ -461,6 +462,132 @@ const openapi = {
           },
         },
         required: ["resumen"],
+      },
+      TipoReclamo: {
+        type: "string",
+        enum: ["reclamo", "queja"],
+        example: "reclamo",
+      },
+      EstadoReclamo: {
+        type: "string",
+        enum: ["pendiente", "atendido"],
+        example: "pendiente",
+      },
+      Reclamo: {
+        type: "object",
+        properties: {
+          id: { type: "integer", example: 123 },
+          numeroHoja: { type: "string", example: "LR-000123" },
+          fecha: { type: "string", format: "date-time" },
+          tipo: { $ref: "#/components/schemas/TipoReclamo" },
+          nombre: { type: "string", example: "Ana Pérez" },
+          documento: { type: "string", example: "12345678" },
+          telefono: { type: "string", example: "999888777" },
+          email: { type: "string", format: "email", example: "ana@example.com" },
+          direccion: { type: "string", example: "Av. Principal 123, Lima" },
+          bienContratado: { type: "string", example: "Gorra Snapback Negra" },
+          monto: { type: "string", nullable: true, example: "45.90" },
+          detalle: { type: "string", example: "El producto llegó con una costura abierta." },
+          pedidoDeseado: { type: "string", example: "Solicito el cambio por otra unidad." },
+          estado: { $ref: "#/components/schemas/EstadoReclamo" },
+          respuesta: { type: "string", nullable: true, example: "Hemos coordinado el cambio." },
+          fechaRespuesta: { type: "string", format: "date-time", nullable: true },
+        },
+        required: [
+          "id",
+          "numeroHoja",
+          "fecha",
+          "tipo",
+          "nombre",
+          "documento",
+          "telefono",
+          "email",
+          "direccion",
+          "bienContratado",
+          "monto",
+          "detalle",
+          "pedidoDeseado",
+          "estado",
+          "respuesta",
+          "fechaRespuesta",
+        ],
+      },
+      ReclamoInput: {
+        type: "object",
+        required: [
+          "tipo",
+          "nombre",
+          "documento",
+          "telefono",
+          "email",
+          "direccion",
+          "bienContratado",
+          "detalle",
+          "pedidoDeseado",
+        ],
+        properties: {
+          tipo: { $ref: "#/components/schemas/TipoReclamo" },
+          nombre: { type: "string", minLength: 2, maxLength: 120, example: "Ana Pérez" },
+          documento: {
+            type: "string",
+            minLength: 6,
+            maxLength: 20,
+            example: "12345678",
+            description: "DNI o CE (letras, números y guiones)",
+          },
+          telefono: { type: "string", minLength: 6, maxLength: 30, example: "999888777" },
+          email: { type: "string", format: "email", maxLength: 150, example: "ana@example.com" },
+          direccion: { type: "string", minLength: 5, maxLength: 250, example: "Av. Principal 123, Lima" },
+          bienContratado: { type: "string", minLength: 3, maxLength: 250, example: "Gorra Snapback Negra" },
+          monto: {
+            type: "number",
+            minimum: 0,
+            maximum: 99999999.99,
+            nullable: true,
+            example: 45.9,
+          },
+          detalle: { type: "string", minLength: 10, maxLength: 2000, example: "El producto llegó con una costura abierta." },
+          pedidoDeseado: { type: "string", minLength: 5, maxLength: 1000, example: "Solicito el cambio por otra unidad." },
+        },
+      },
+      ResponderReclamoInput: {
+        type: "object",
+        required: ["respuesta"],
+        properties: {
+          respuesta: {
+            type: "string",
+            minLength: 5,
+            maxLength: 2000,
+            example: "Hemos revisado tu caso y coordinado el cambio por WhatsApp.",
+          },
+        },
+      },
+      ReclamoResponse: {
+        type: "object",
+        properties: {
+          reclamo: { $ref: "#/components/schemas/Reclamo" },
+          numeroHoja: { type: "string", example: "LR-000123" },
+        },
+        required: ["reclamo"],
+      },
+      ReclamosListResponse: {
+        type: "object",
+        properties: {
+          data: {
+            type: "array",
+            items: { $ref: "#/components/schemas/Reclamo" },
+          },
+          meta: {
+            type: "object",
+            properties: {
+              page: { type: "integer", example: 1 },
+              limit: { type: "integer", example: 10 },
+              total: { type: "integer", example: 1 },
+            },
+            required: ["page", "limit", "total"],
+          },
+        },
+        required: ["data", "meta"],
       },
     },
   },
@@ -1613,6 +1740,158 @@ const openapi = {
           },
           403: {
             description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/reclamos": {
+      post: {
+        tags: ["Reclamos"],
+        summary: "Registrar un reclamo o queja en el Libro de Reclamaciones (público)",
+        description:
+          "Endpoint público con rate limit estricto de 5 solicitudes por hora por IP. Valida los datos con zod, aplica límites de longitud y sanitización básica. Devuelve el número de hoja con formato LR-000123.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ReclamoInput" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Reclamo o queja registrado",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ReclamoResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Datos de entrada inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          429: {
+            description: "Demasiados reclamos enviados desde la misma IP",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      get: {
+        tags: ["Reclamos"],
+        summary: "Listar reclamos y quejas con paginación y filtro por estado (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, default: 1 },
+            description: "Número de página",
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+            description: "Cantidad de reclamos por página (máximo 50)",
+          },
+          {
+            name: "estado",
+            in: "query",
+            required: false,
+            schema: { $ref: "#/components/schemas/EstadoReclamo" },
+            description: "Filtrar por estado",
+          },
+        ],
+        responses: {
+          200: {
+            description: "Listado paginado de reclamos",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ReclamosListResponse" },
+              },
+            },
+          },
+          400: {
+            description: "Parámetros de consulta inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/reclamos/{id}": {
+      patch: {
+        tags: ["Reclamos"],
+        summary: "Registrar la respuesta de un reclamo y marcarlo como atendido (solo admin)",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "ID del reclamo",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ResponderReclamoInput" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Reclamo atendido con respuesta registrada",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ReclamoResponse" },
+              },
+            },
+          },
+          400: {
+            description: "ID o datos inválidos",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          401: {
+            description: "Token faltante, inválido o expirado",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          403: {
+            description: "El usuario no tiene rol admin",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          404: {
+            description: "Reclamo no encontrado",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/Error" } },
             },

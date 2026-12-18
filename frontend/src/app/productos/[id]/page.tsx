@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ProductImage from "@/components/ProductImage";
+import AgregarCarrito from "@/components/AgregarCarrito";
 import { marca } from "@/config/marca";
 import {
   ApiError,
@@ -9,6 +10,8 @@ import {
   obtenerProducto,
   type Producto,
 } from "@/lib/api";
+import { crearMetadata } from "@/lib/seo";
+import { urlAbsoluta } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -21,30 +24,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   try {
     const producto = await obtenerProducto(id);
-    return {
-      title: producto.nombre,
-      description:
+    const categoria = producto.categoria?.nombre ?? "Gorras y accesorios";
+    return crearMetadata({
+      titulo: producto.nombre,
+      descripcion:
         producto.descripcion ??
         `Descubre ${producto.nombre} en ${marca.nombre}. Calidad, estilo y disponibilidad inmediata.`,
-    };
+      ruta: `/productos/${producto.id}`,
+      imagenes: producto.imagen
+        ? [{ url: producto.imagen, alt: `${producto.nombre} - ${categoria}` }]
+        : undefined,
+    });
   } catch {
-    return {
-      title: "Producto",
-      description: `Detalle del producto en ${marca.nombre}.`,
-    };
+    return crearMetadata({
+      titulo: "Producto",
+      descripcion: `Detalle del producto en ${marca.nombre}.`,
+      ruta: "/productos",
+      indexar: false,
+    });
   }
-}
-
-function colorDeVariante(color: string): string {
-  const nombre = color.toLowerCase();
-  if (nombre.includes("negro")) return "#111827";
-  if (nombre.includes("blanco")) return "#f8fafc";
-  if (nombre.includes("rojo")) return "#dc2626";
-  if (nombre.includes("azul")) return "#2563eb";
-  if (nombre.includes("beige")) return "#d6c7a1";
-  if (nombre.includes("verde")) return "#16a34a";
-  if (nombre.includes("gris")) return "#6b7280";
-  return "#94a3b8";
 }
 
 export default async function ProductoDetallePage({ params }: Props) {
@@ -62,16 +60,53 @@ export default async function ProductoDetallePage({ params }: Props) {
   }
 
   const categoria = producto.categoria?.nombre ?? "Sin categoría";
-  const primeraDisponible = producto.variantes.findIndex(
-    (variante) => variante.stock > 0
-  );
   const stockTotal = producto.variantes.reduce(
     (total, variante) => total + variante.stock,
     0
   );
+  const precioNumerico = Number(producto.precio);
+  const descripcionProducto =
+    producto.descripcion ??
+    "Un producto pensado para acompañarte todos los días con comodidad y estilo.";
+  const imagenProducto = producto.imagen
+    ? /^https?:\/\//i.test(producto.imagen)
+      ? producto.imagen
+      : urlAbsoluta(producto.imagen)
+    : undefined;
+
+  const datosEstructurados = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: producto.nombre,
+    description: descripcionProducto,
+    sku: `PROD-${producto.id}`,
+    category: producto.categoria?.nombre ?? "Gorras y accesorios",
+    ...(imagenProducto ? { image: [imagenProducto] } : {}),
+    brand: { "@type": "Brand", name: marca.nombre },
+    offers: {
+      "@type": "Offer",
+      url: urlAbsoluta(`/productos/${producto.id}`),
+      priceCurrency: "PEN",
+      price: Number.isFinite(precioNumerico)
+        ? precioNumerico.toFixed(2)
+        : "0.00",
+      availability:
+        stockTotal > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: marca.nombre },
+    },
+  };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(datosEstructurados).replace(/</g, "\\u003c"),
+        }}
+      />
       <nav aria-label="Miga de pan" className="mb-8 text-sm text-texto/60">
         <ol className="flex flex-wrap items-center gap-2">
           <li>
@@ -133,75 +168,7 @@ export default async function ProductoDetallePage({ params }: Props) {
             </p>
           </div>
 
-          <div className="border-t border-borde pt-6">
-            <fieldset className="space-y-3">
-              <legend className="text-sm font-bold uppercase tracking-[0.16em] text-principal">
-                Variantes
-              </legend>
-
-              {producto.variantes.length === 0 ? (
-                <p className="text-sm text-texto/65">
-                  Este producto aún no tiene variantes registradas.
-                </p>
-              ) : (
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {producto.variantes.map((variante, index) => {
-                    const agotado = variante.stock <= 0;
-                    return (
-                      <label
-                        key={variante.id}
-                        className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors ${
-                          agotado
-                            ? "cursor-not-allowed border-borde bg-fondo/70 opacity-65"
-                            : "cursor-pointer border-borde bg-superficie hover:border-acento"
-                        }`}
-                      >
-                        <span className="flex items-center gap-3">
-                          <input
-                            type="radio"
-                            name={`variante-${producto.id}`}
-                            value={variante.id}
-                            disabled={agotado}
-                            defaultChecked={
-                              !agotado && index === primeraDisponible
-                            }
-                            className="h-4 w-4 accent-[var(--acento)]"
-                          />
-                          <span className="flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5 rounded-full border border-black/10"
-                              style={{
-                                backgroundColor: colorDeVariante(
-                                  variante.color
-                                ),
-                              }}
-                            />
-                            <span className="text-sm font-bold text-principal">
-                              {variante.color}
-                              {variante.talla ? ` · ${variante.talla}` : ""}
-                            </span>
-                          </span>
-                        </span>
-                        <span
-                          className={`shrink-0 text-xs font-semibold ${
-                            agotado ? "text-red-600" : "text-texto/60"
-                          }`}
-                        >
-                          {agotado ? "Agotado" : `${variante.stock} disp.`}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </fieldset>
-          </div>
-
-          <p className="rounded-2xl border border-acento/25 bg-acento/10 px-4 py-3 text-sm leading-6 text-texto/75">
-            Compra en línea próximamente. Por ahora puedes revisar el catálogo
-            y consultar disponibilidad por nuestros canales de contacto.
-          </p>
+          <AgregarCarrito producto={producto} />
 
           <Link
             href="/productos"
