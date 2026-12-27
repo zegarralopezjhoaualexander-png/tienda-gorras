@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { enviarRespuestaReclamo } from "../lib/email.js";
 import prisma from "../lib/prisma.js";
 import auth from "../middlewares/auth.js";
 import { permitir } from "../middlewares/permitir.js";
@@ -119,6 +120,8 @@ router.patch(
           fechaRespuesta: new Date(),
         },
       });
+
+      await enviarRespuestaReclamo({ reclamo });
 
       return res.json({ reclamo: conNumeroHoja(reclamo) });
     } catch (error) {

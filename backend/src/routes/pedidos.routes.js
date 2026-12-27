@@ -5,6 +5,7 @@ import {
   centimosADecimal,
   precioACentimos,
 } from "../lib/dinero.js";
+import { enviarConfirmacionPedido } from "../lib/email.js";
 import auth from "../middlewares/auth.js";
 import { permitir } from "../middlewares/permitir.js";
 import { validar } from "../validators/validar.js";
@@ -64,6 +65,11 @@ router.post(
   async (req, res, next) => {
     try {
       const { items, cuponCodigo, envio, metodoPago } = req.body;
+
+      const usuario = await prisma.usuario.findUnique({
+        where: { id: req.usuario.id },
+        select: { nombre: true, email: true },
+      });
 
       const pedido = await prisma.$transaction(async (tx) => {
         const variantes = await tx.variante.findMany({
@@ -173,6 +179,8 @@ router.post(
           include: includePedido,
         });
       });
+
+      await enviarConfirmacionPedido({ pedido, usuario });
 
       return res.status(201).json({ pedido });
     } catch (error) {
