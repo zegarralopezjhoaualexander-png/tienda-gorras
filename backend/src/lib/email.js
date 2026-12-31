@@ -57,6 +57,8 @@ async function enviarEmail({ to, subject, html, text }) {
     return false;
   }
 
+  console.log(`Intentando enviar correo "${subject}" a ${to}`);
+
   try {
     const respuesta = await fetch(RESEND_API_URL, {
       method: "POST",
